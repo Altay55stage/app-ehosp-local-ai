@@ -53,3 +53,4 @@ tmp/
 # Nested dependencies
 backend/node_modules/
 functions/node_modules/
+ac-auto-hunter/
