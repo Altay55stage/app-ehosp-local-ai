@@ -41,3 +41,15 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Generated and local directories
+build/
+output/
+tmp/
+.firebase/
+.omx/
+.codegraph/
+
+# Nested dependencies
+backend/node_modules/
+functions/node_modules/
