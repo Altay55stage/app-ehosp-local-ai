@@ -11,6 +11,8 @@ interface Message {
   sources?: string;
   imageUrl?: string;
   imageBase64?: string;
+  attachments?: any[];
+  documentPassword?: string;
 }
 
 export interface SessionMetadata {
@@ -59,9 +61,13 @@ const chatSlice = createSlice({
     },
     clearMessages: (state) => {
       state.messages = [];
+      state.currentUrgencyScore = 1;
+    },
+    resetChat: () => {
+      return initialState;
     }
   },
 });
 
-export const { addMessage, setLoading, setUrgencyScore, clearMessages, setSessions, setActiveSessionId, addSession } = chatSlice.actions;
+export const { addMessage, setLoading, setUrgencyScore, clearMessages, resetChat, setSessions, setActiveSessionId, addSession } = chatSlice.actions;
 export default chatSlice.reducer;

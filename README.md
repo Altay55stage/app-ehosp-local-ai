@@ -11,7 +11,7 @@ Le but du projet est de montrer comment une application santé peut connecter un
 - analyser une demande médicale en langage naturel;
 - orienter automatiquement vers un spécialiste virtuel;
 - intégrer le contexte patient et familial;
-- expliquer son raisonnement avec une couche XAI;
+- expliquer la traçabilité médicale avec RAG, MCP et sources;
 - traiter des images médicales ou d'ordonnances avec Mistral Vision;
 - déclencher un triage d'urgence lisible;
 - préparer une évolution vers RAG documentaire et outils MCP.
@@ -60,7 +60,8 @@ flowchart TD
 - `src/services/MistralVisionService.ts` gère l'analyse image / OCR par modèle vision.
 - `src/ai/AgentOrchestrator.ts` construit le prompt système, injecte le contexte patient et parse une réponse JSON structurée.
 - Routage automatique vers des spécialistes virtuels selon les symptômes.
-- Score d'urgence et explicabilité XAI affichés dans le chat.
+- Score d'urgence et traçabilité médicale affichés dans le chat.
+- Sentinel Background Health Agent, Health Twin, eHosp Reflex, Emergency Handoff QR et Medication Risk Radar.
 
 ### Données patient et famille
 
@@ -83,6 +84,18 @@ flowchart TD
 - CGU embarquées avec `cgu-ehosp.pdf`.
 - Authentification biométrique via `expo-local-authentication`.
 - Rappel important: les clés API restent dans `.env`, ignoré par Git.
+
+### Health Twin et agent de parcours
+
+eHosp ajoute une couche de production orientée hôpital, sans simulation:
+
+- `Health Twin`: jumeau santé construit uniquement avec les données réelles disponibles: profil, constantes eHosp, HealthKit ou Health Connect si autorisés.
+- `Care Path Agent`: propose la prochaine action utile: fiche accueil, Red Flag Sentinel, revue traitements ou connexion de données manquantes.
+- `Emergency Handoff QR`: QR de transmission construit depuis le dossier réel du patient, avec allergies, traitements, antécédents et signaux disponibles.
+- `Medication Risk Radar`: vérifie la complétude traitements / allergies / antécédents et prépare une revue médicale, sans inventer d'interaction médicamenteuse.
+- `Hospital Intake Mode`: génère une fiche claire pour l'accueil médical ou une consultation.
+
+Si HealthKit / Health Connect ne sont pas disponibles, l'application indique explicitement qu'un build natif est requis. Elle ne crée pas de fausses constantes.
 
 ## RAG: Retrieval-Augmented Generation
 

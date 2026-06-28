@@ -9,18 +9,43 @@
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
     "splash": {
-      "image": "./assets/splash-icon.png",
+      "image": "./assets/splash-blank.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0F172A"
+      "backgroundColor": "#0B0B0D"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "fr.ehosp.app"
+      "requireFullScreen": false,
+      "buildNumber": "9",
+      "bundleIdentifier": "fr.ehosp.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "eHosp utilise la caméra uniquement quand vous scannez volontairement un médicament, une ordonnance ou une pièce médicale.",
+        "NSMicrophoneUsageDescription": "eHosp utilise le micro uniquement pour la dictée vocale volontaire dans le chat.",
+        "NSPhotoLibraryUsageDescription": "eHosp accède aux fichiers et images uniquement quand vous choisissez une pièce médicale à analyser.",
+        "NSLocationWhenInUseUsageDescription": "eHosp utilise votre position approximative pour contextualiser météo, qualité de l’air et informations locales utiles à l’IA.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "eHosp peut actualiser le contexte local de l’agent santé seulement avec votre accord.",
+        "NSHealthShareUsageDescription": "Autorisez eHosp à lire les données santé choisies afin de préparer le dossier, détecter les changements et alimenter l’IA avec des signaux réels.",
+        "NSHealthUpdateUsageDescription": "eHosp écrit uniquement les données que vous choisissez d’enregistrer.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0F172A"
+        "backgroundColor": "#0B0B0D"
       },
       "package": "fr.ehosp.app"
     },
@@ -29,23 +54,33 @@
     },
     "plugins": [
       "expo-secure-store",
+      "expo-web-browser",
       [
-        "@stripe/stripe-react-native",
+        "@kingstinct/react-native-healthkit",
         {
-          "merchantIdentifier": "merchant.fr.ehosp.app",
-          "enableGooglePay": true
+          "NSHealthShareUsageDescription": "Autorisez eHosp Sentinel à lire vos données santé pour détecter des changements importants et préparer un parcours d'orientation.",
+          "NSHealthUpdateUsageDescription": "Autorisez eHosp à écrire uniquement les données que vous choisissez d'enregistrer.",
+          "background": true
         }
       ],
-      "expo-web-browser",
+      "expo-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ],
       [
         "expo-local-authentication",
         {
           "faceIDPermission": "Autorisez eHosp à utiliser Face ID pour sécuriser vos données de santé."
         }
       ],
-      "expo-notifications",
       "expo-location",
-      "expo-camera"
+      "expo-camera",
+      "expo-font"
     ]
   }
 }

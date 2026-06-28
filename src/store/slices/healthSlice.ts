@@ -1,16 +1,29 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
+export interface MedicationPlan {
+  id: string;
+  name: string;
+  dose: string;
+  moment: string;
+  foodRule: string;
+  frequency: string;
+  reminderTime?: string;
+}
+
 interface MedicalProfile {
   name?: string;
   age: string;
+  birthDate?: string;
   gender: string;
   weight: string;
   height: string;
   allergies: string;
   chronicConditions: string;
   medications: string;
+  medicationPlans?: MedicationPlan[];
   birthCountry?: string;
   currentCountry?: string;
+  language?: 'fr' | 'tr';
 }
 
 interface Vitals {
@@ -28,14 +41,17 @@ const initialState: HealthState = {
   profile: {
     name: '',
     age: '',
+    birthDate: '',
     gender: '',
     weight: '',
     height: '',
     allergies: '',
     chronicConditions: '',
     medications: '',
+    medicationPlans: [],
     birthCountry: '',
     currentCountry: '',
+    language: undefined,
   },
   vitals: {
     heartRate: null,

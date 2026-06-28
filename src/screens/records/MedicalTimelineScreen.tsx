@@ -5,6 +5,7 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../../store/store';
 import { db, ref, get, child } from '../../services/FirebaseService';
 import { Ionicons } from '@expo/vector-icons';
+import BackButton from '../../components/ui/BackButton';
 
 interface TimelineEvent {
   id: string;
@@ -15,7 +16,7 @@ interface TimelineEvent {
   data?: any;
 }
 
-export default function MedicalTimelineScreen() {
+export default function MedicalTimelineScreen({ navigation }: any) {
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const { user, activeProfileId } = useSelector((state: RootState) => state.auth);
@@ -87,6 +88,7 @@ export default function MedicalTimelineScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
       <View className="px-6 pt-6 pb-4">
+        <BackButton navigation={navigation} />
         <Text className="text-white text-3xl font-black">Timeline</Text>
         <Text className="text-slate-400 mt-1">Historique interactif de votre santé</Text>
       </View>

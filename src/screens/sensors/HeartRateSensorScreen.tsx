@@ -1,159 +1,91 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Dimensions, Animated } from 'react-native';
-import { Camera, CameraView } from 'expo-camera';
+import React, { useState } from 'react';
+import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import LottieView from 'lottie-react-native';
-import { Svg, Polyline } from 'react-native-svg';
-import GradientButton from '../../components/ui/GradientButton';
-
-const { width, height } = Dimensions.get('window');
+import { Ionicons } from '@expo/vector-icons';
+import { useDispatch, useSelector } from 'react-redux';
+import { RootState } from '../../store/store';
+import { updateVitals } from '../../store/slices/healthSlice';
+import { NativeHealthDataService } from '../../services/NativeHealthDataService';
+import { ConnectedHealthStoreService } from '../../services/ConnectedHealthStoreService';
 
 export default function HeartRateSensorScreen({ navigation }: any) {
-  const [hasPermission, setHasPermission] = useState<boolean | null>(null);
-  const [isScanning, setIsScanning] = useState(false);
-  const [heartRate, setHeartRate] = useState<number | null>(null);
-  const [progress, setProgress] = useState(0);
-  const [points, setPoints] = useState<string>('');
-  
-  const scanAnim = useRef(new Animated.Value(0)).current;
-  const pulsePoints = useRef<number[]>([]);
+  const dispatch = useDispatch();
+  const { user, activeProfileId } = useSelector((state: RootState) => state.auth);
+  const [loading, setLoading] = useState(false);
+  const [lastResult, setLastResult] = useState<string>('');
 
-  useEffect(() => {
-    (async () => {
-      const { status } = await Camera.requestCameraPermissionsAsync();
-      setHasPermission(status === 'granted');
-    })();
-  }, []);
-
-  useEffect(() => {
-    let interval: any;
-    if (isScanning) {
-      interval = setInterval(() => {
-        // Simulation de signal rPPG avec du bruit sinusoïdal
-        const base = 50;
-        const pulse = Math.sin(Date.now() / 150) * 20;
-        const noise = (Math.random() - 0.5) * 5;
-        const val = base + pulse + noise;
-        
-        pulsePoints.current.push(val);
-        if (pulsePoints.current.length > 50) pulsePoints.current.shift();
-        
-        const newPoints = pulsePoints.current
-          .map((p, i) => `${(i * (width - 80)) / 50},${p}`)
-          .join(' ');
-        setPoints(newPoints);
-        
-        setProgress((prev) => {
-          if (prev >= 1) {
-            setIsScanning(false);
-            setHeartRate(Math.floor(Math.random() * (85 - 65 + 1) + 65));
-            return 1;
-          }
-          return prev + 0.005;
-        });
-      }, 50);
-
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(scanAnim, { toValue: 1, duration: 2000, useNativeDriver: true }),
-          Animated.timing(scanAnim, { toValue: 0, duration: 2000, useNativeDriver: true }),
-        ])
-      ).start();
-    } else {
-      clearInterval(interval);
-      scanAnim.stopAnimation();
+  const readTrustedHeartRate = async () => {
+    if (!user?.uid || !activeProfileId) {
+      Alert.alert('Profil requis', 'Sélectionnez un profil avant de lire une mesure santé.');
+      return;
     }
-    return () => clearInterval(interval);
-  }, [isScanning]);
 
-  const startScan = () => {
-    setIsScanning(true);
-    setHeartRate(null);
-    setProgress(0);
-    pulsePoints.current = [];
+    setLoading(true);
+    try {
+      const snapshot = await NativeHealthDataService.requestAndReadLatest();
+      await ConnectedHealthStoreService.save(user.uid, activeProfileId, snapshot);
+      const heartRate = snapshot.metrics.find(metric => metric.id === 'heartRate');
+      if (!snapshot.connected || !heartRate?.numericValue) {
+        setLastResult('');
+        Alert.alert(
+          'Aucune mesure fiable',
+          snapshot.error || 'Aucun pouls récent n’est disponible via Apple Santé ou Health Connect. eHosp n’affiche pas de BPM estimé par caméra tant que cette mesure n’est pas validée médicalement.'
+        );
+        return;
+      }
+
+      dispatch(updateVitals({ heartRate: Math.round(heartRate.numericValue) }));
+      setLastResult(`${heartRate.value}${heartRate.measuredAt ? ` · ${heartRate.measuredAt}` : ''}`);
+      Alert.alert('Mesure fiable lue', `${heartRate.label}: ${heartRate.value}`);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  if (hasPermission === null) return <View />;
-  if (hasPermission === false) return <Text>No access to camera</Text>;
-
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
-      <CameraView style={StyleSheet.absoluteFill} facing="front" />
-      
-      {/* Overlay Sombre */}
-      <View style={StyleSheet.absoluteFill} className="bg-black/40" />
+    <SafeAreaView style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
+      <View className="flex-1 px-5 py-6">
+        <TouchableOpacity onPress={() => navigation.goBack()} className="w-12 h-12 rounded-2xl bg-white/10 border border-white/15 items-center justify-center mb-5">
+          <Ionicons name="chevron-back" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
 
-      {/* Zone de scan circulaire */}
-      <View className="flex-1 items-center justify-center">
-        <View 
-          className="border-2 border-primary/50 rounded-full overflow-hidden"
-          style={{ width: width * 0.7, height: width * 0.7 }}
-        >
-          {isScanning && (
-            <Animated.View 
-              style={{ 
-                height: 2, 
-                backgroundColor: '#0EA5E9',
-                width: '100%',
-                transform: [{ translateY: scanAnim.interpolate({ inputRange: [0, 1], outputRange: [0, width * 0.7] }) }]
-              }}
-            />
-          )}
+        <View className="rounded-[34px] bg-white p-5 mb-5">
+          <Text className="text-slate-500 text-xs font-black uppercase">Mesure fiable</Text>
+          <Text className="text-slate-950 text-3xl font-black mt-1">Fréquence cardiaque</Text>
+          <Text className="text-slate-600 text-sm leading-5 mt-2">
+            eHosp lit uniquement les mesures issues d’une source santé autorisée: Apple Santé, Apple Watch, Health Connect ou montre compatible.
+          </Text>
         </View>
 
-        <View className="mt-10 px-10 w-full">
-          <Text className="text-white text-center text-xl font-bold">
-            {isScanning ? 'Analyse rPPG en cours...' : heartRate ? 'Résultat de l\'analyse' : 'Placez votre visage au centre'}
-          </Text>
-          <Text className="text-slate-400 text-center mt-2">
-            {isScanning ? 'Restez immobile et bien éclairé' : heartRate ? 'Fréquence cardiaque stable' : 'Détection automatique des variations de flux sanguin'}
-          </Text>
-
-          {/* Signal de pouls */}
-          <View className="h-32 w-full bg-white/5 border border-white/10 rounded-3xl mt-8 overflow-hidden items-center justify-center">
-            {isScanning || heartRate ? (
-              <Svg height="100" width={width - 80}>
-                <Polyline
-                  points={points}
-                  fill="none"
-                  stroke="#0EA5E9"
-                  strokeWidth="3"
-                />
-              </Svg>
-            ) : (
-              <Text className="text-slate-600 italic">Signal en attente</Text>
-            )}
+        <View className="rounded-[30px] bg-white/5 border border-white/10 p-5 mb-5">
+          <View className="w-16 h-16 rounded-3xl bg-white/10 items-center justify-center mb-4">
+            <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
           </View>
-
-          {/* Résultat */}
-          {heartRate && (
-            <View className="items-center mt-6">
-              <Text className="text-primary text-6xl font-black">{heartRate}</Text>
-              <Text className="text-primary text-xl">BPM</Text>
-            </View>
-          )}
-
-          {/* Barre de progression */}
-          {isScanning && (
-            <View className="h-2 w-full bg-white/10 rounded-full mt-6 overflow-hidden">
-              <View style={{ width: `${progress * 100}%` }} className="h-full bg-primary" />
-            </View>
-          )}
+          <Text className="text-white text-xl font-black">Pas de BPM simulé</Text>
+          <Text className="text-slate-400 text-sm leading-5 mt-2">
+            Les mesures caméra rPPG peuvent être sensibles à la lumière, au mouvement et au téléphone. Pour éviter un faux sentiment de sécurité, eHosp les désactive tant qu’elles ne sont pas validées.
+          </Text>
         </View>
-      </View>
 
-      <View className="p-10">
-        {!isScanning && (
-          <GradientButton 
-            title={heartRate ? "Nouvelle mesure" : "Démarrer l'analyse"} 
-            onPress={startScan} 
-          />
-        )}
-        <TouchableOpacity 
-          onPress={() => navigation.goBack()} 
-          className="mt-4 items-center"
+        {lastResult ? (
+          <View className="rounded-[30px] bg-white border border-white p-5 mb-5">
+            <Text className="text-slate-500 text-xs font-black uppercase">Dernière mesure fiable</Text>
+            <Text className="text-slate-950 text-3xl font-black mt-1">{lastResult}</Text>
+          </View>
+        ) : null}
+
+        <TouchableOpacity
+          onPress={readTrustedHeartRate}
+          disabled={loading}
+          className="bg-white rounded-3xl p-4 flex-row items-center justify-center"
         >
-          <Text className="text-slate-500">Retour</Text>
+          {loading ? <ActivityIndicator color="#0B0B0D" /> : <Ionicons name="heart" size={20} color="#0B0B0D" />}
+          <Text className="text-slate-950 font-black ml-2">Lire depuis les sources autorisées</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity onPress={() => navigation.navigate('HealthTwin')} className="bg-white/10 border border-white/10 rounded-3xl p-4 mt-3 flex-row items-center justify-center">
+          <Ionicons name="git-network" size={20} color="#FFFFFF" />
+          <Text className="text-white font-black ml-2">Voir Health Twin</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>

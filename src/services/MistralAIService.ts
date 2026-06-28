@@ -1,12 +1,18 @@
+import { BackendUrlService } from './BackendUrlService';
+
 export class MistralAIService {
   private static formatMessages(messages: any[]): any[] {
     return messages.map(msg => {
-      if (typeof msg.content === 'object' && msg.content.imageBase64) {
+      if (typeof msg.content === 'object' && (msg.content.imageBase64 || msg.content.imageBase64s?.length || msg.content.imageDataUrls?.length)) {
+        const imageDataUrls = msg.content.imageDataUrls || (msg.content.imageBase64s || [msg.content.imageBase64].filter(Boolean))
+          .map((base64: string) => `data:image/jpeg;base64,${base64}`);
         return {
           role: msg.role,
           content: [
             { type: "text", text: msg.content.text || "Analysez cette image." },
-            { type: "image_url", image_url: { url: `data:image/jpeg;base64,${msg.content.imageBase64}` } }
+            ...imageDataUrls.map((url: string) => (
+              { type: "image_url", image_url: { url } }
+            ))
           ]
         };
       }
@@ -18,17 +24,45 @@ export class MistralAIService {
     return process.env.EXPO_PUBLIC_MISTRAL_API_KEY || process.env.MISTRAL_API_KEY;
   }
 
+  private static getBackendUrl(): string | undefined {
+    return BackendUrlService.url({ allowLocalhost: true }) || undefined;
+  }
+
+  private static async sendViaBackend(messages: any[], systemPrompt: string, model: string): Promise<string | null> {
+    const backendUrl = this.getBackendUrl();
+    if (!backendUrl) return null;
+    try {
+      const response = await fetch(`${backendUrl}/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: [{ role: 'system', content: systemPrompt }, ...this.formatMessages(messages)],
+          model,
+          responseFormat: 'json_object',
+        }),
+      });
+      if (!response.ok) return null;
+      const data = await response.json();
+      return data.content || data.text || data.choices?.[0]?.message?.content || null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Envoi classique (une seule réponse JSON complète)
    */
   static async sendMessage(messages: any[], systemPrompt: string): Promise<string> {
     const key = this.getApiKey();
-    const hasImage = messages.some(msg => typeof msg.content === 'object' && msg.content.imageBase64);
+    const hasImage = messages.some(msg => typeof msg.content === 'object' && (msg.content.imageBase64 || msg.content.imageBase64s?.length || msg.content.imageDataUrls?.length));
     const model = hasImage
       ? process.env.EXPO_PUBLIC_MISTRAL_VISION_MODEL || process.env.MISTRAL_VISION_MODEL || 'pixtral-large-latest'
       : process.env.EXPO_PUBLIC_MISTRAL_MODEL || process.env.MISTRAL_MODEL || 'mistral-large-latest';
 
     try {
+      const backendResult = await this.sendViaBackend(messages, systemPrompt, model);
+      if (backendResult) return backendResult;
+
       if (!key) throw new Error('Mistral API key missing.');
       const formattedMessages = this.formatMessages(messages);
 
@@ -43,7 +77,10 @@ export class MistralAIService {
         }),
       });
 
-      if (!response.ok) throw new Error(`Mistral API error: ${response.status}`);
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Mistral API error: ${response.status} ${errorText.slice(0, 240)}`);
+      }
       const data = await response.json();
       return data.choices[0].message.content;
     } catch (e) {
@@ -67,7 +104,7 @@ export class MistralAIService {
     onToken: (partialText: string) => void
   ): Promise<string> {
     const key = this.getApiKey();
-    const hasImage = messages.some(msg => typeof msg.content === 'object' && msg.content.imageBase64);
+    const hasImage = messages.some(msg => typeof msg.content === 'object' && (msg.content.imageBase64 || msg.content.imageBase64s?.length || msg.content.imageDataUrls?.length));
     const model = hasImage
       ? process.env.EXPO_PUBLIC_MISTRAL_VISION_MODEL || process.env.MISTRAL_VISION_MODEL || 'pixtral-large-latest'
       : process.env.EXPO_PUBLIC_MISTRAL_MODEL || process.env.MISTRAL_MODEL || 'mistral-large-latest';

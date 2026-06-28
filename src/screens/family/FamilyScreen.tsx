@@ -7,22 +7,26 @@ import { setGeneticAnalysisResult } from '../../store/slices/familySlice';
 import GradientButton from '../../components/ui/GradientButton';
 import { MistralAIService } from '../../services/MistralAIService';
 import { db, ref, get, child } from '../../services/FirebaseService';
+import { Ionicons } from '@expo/vector-icons';
+import BackButton from '../../components/ui/BackButton';
+import { AIConsentService } from '../../services/AIConsentService';
 
 interface ProfileData {
   id: string;
   name: string;
+  relation?: string;
   color: string;
   medicalRecord?: any;
 }
 
-export default function FamilyScreen() {
+export default function FamilyScreen({ navigation }: any) {
   const dispatch = useDispatch();
-  const geneticResult = useSelector((state: RootState) => state.family.geneticAnalysisResult);
+  const familySummary = useSelector((state: RootState) => state.family.geneticAnalysisResult);
   const { user } = useSelector((state: RootState) => state.auth);
   
   const [profiles, setProfiles] = useState<ProfileData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   useEffect(() => {
     loadFamilyProfiles();
@@ -48,26 +52,45 @@ export default function FamilyScreen() {
     }
   };
 
-  const handleGeneticAnalysis = async () => {
+  const handleFamilySummary = async () => {
     if (profiles.length === 0) return;
+    if (user?.uid && !(await requestAIConsent())) return;
 
-    setAnalysisLoading(true);
+    setSummaryLoading(true);
     try {
       const familyData = profiles.map(p => {
         const med = p.medicalRecord || {};
-        return `- ${p.name} (${med.age || 'Âge inconnu'} ans): Antécédents: ${med.chronicConditions || 'Aucun'}. Allergies: ${med.allergies || 'Aucune'}.`;
+        return `- ${p.name}, lien: ${p.relation || (p.id === 'main' ? 'Moi' : 'Proche')} (${med.age || 'Âge inconnu'} ans): Antécédents: ${med.chronicConditions || 'Aucun'}. Allergies: ${med.allergies || 'Aucune'}. Traitements: ${med.medications || 'Aucun renseigné'}.`;
       }).join('\n');
       
-      const systemPrompt = "Tu es Dr. IA Généticien. Analyse les données familiales fournies par l'utilisateur. Ton objectif est de détecter les probabilités de maladies héréditaires (diabète, cancers, maladies cardiaques, etc.) pour le patient. Sois scientifique, humain, extrêmement concis et liste les risques principaux. Donne des recommandations de prévention.";
-      const prompt = `Voici l'historique médical de ma famille :\n${familyData}\n\nQuels sont mes risques héréditaires potentiels ?`;
+      const systemPrompt = "Tu es Dr. IA, assistant santé familial. Tu aides à résumer les informations utiles à transmettre à un médecin. Ne parle pas d'ADN, ne prédis pas de maladie et ne fais pas peur. Repère seulement les éléments à mentionner en consultation: allergies, traitements, antécédents connus, questions à poser. Réponds simplement.";
+      const prompt = `Voici les informations santé déclarées dans ma famille :\n${familyData}\n\nFais un résumé utile et rassurant pour préparer une consultation.`;
 
       const response = await MistralAIService.sendMessage([{ role: 'user', content: prompt }], systemPrompt);
       dispatch(setGeneticAnalysisResult(response));
     } catch (e) {
-      Alert.alert("Erreur", "L'analyse génétique a échoué.");
+      Alert.alert("Erreur", "Le résumé famille n'a pas pu être généré.");
     } finally {
-      setAnalysisLoading(false);
+      setSummaryLoading(false);
     }
+  };
+
+  const requestAIConsent = async () => {
+    if (!user?.uid) return false;
+    if (await AIConsentService.hasValidConsent(user.uid)) return true;
+    const accepted = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        'Autorisation IA externe',
+        'Pour résumer le dossier famille, eHosp envoie à Mistral AI les profils santé déclarés de ce compte. Ces données ne servent pas à la publicité. Acceptez-vous ?',
+        [
+          { text: 'Refuser', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'J’accepte', onPress: () => resolve(true) },
+        ]
+      );
+    });
+    if (!accepted) return false;
+    await AIConsentService.accept(user.uid);
+    return true;
   };
 
   if (loading) {
@@ -80,24 +103,47 @@ export default function FamilyScreen() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#0B0B0D' }}>
-      <ScrollView className="flex-1 px-4">
-        <View className="py-6 border-b border-white/10 mb-6">
-          <Text className="text-3xl font-bold text-white mb-2">Ma Famille</Text>
-          <Text className="text-slate-400">Vos profils créés sur l'écran "Qui consulte ?" apparaissent ici avec leurs dossiers médicaux.</Text>
+      <ScrollView className="flex-1 px-5" contentContainerStyle={{ paddingVertical: 24, paddingBottom: 100 }}>
+        <BackButton navigation={navigation} />
+        <View className="rounded-[32px] bg-white p-5 mb-5">
+          <View className="flex-row items-start justify-between">
+            <View className="flex-1 mr-4">
+              <Text className="text-slate-500 text-xs font-black uppercase">Dossier famille</Text>
+              <Text className="text-slate-950 text-3xl font-black mt-1">Infos utiles</Text>
+              <Text className="text-slate-600 text-sm leading-5 mt-2">
+                Cette page rassemble les informations déclarées pour mieux préparer une consultation.
+              </Text>
+            </View>
+            <View className="w-14 h-14 rounded-2xl bg-slate-950 items-center justify-center">
+              <Ionicons name="people" size={26} color="#FFFFFF" />
+            </View>
+          </View>
+        </View>
+
+        <View className="rounded-[28px] bg-white/5 border border-white/10 p-4 mb-5">
+          <Text className="text-white font-black mb-2">Important</Text>
+          <Text className="text-slate-400 text-sm leading-5">
+            eHosp ne fait pas de test ADN et ne prédit pas une maladie. Il aide seulement à ne pas oublier les informations importantes quand vous parlez à un médecin.
+          </Text>
         </View>
 
         {/* Liste des membres */}
+        <Text className="text-white font-black text-lg mb-3">Profils liés au compte</Text>
         {profiles.length > 0 ? (
           profiles.map(p => (
-            <View key={p.id} className="bg-white/10 p-4 rounded-xl mb-3 border border-white/5 flex-row justify-between items-center">
+            <View key={p.id} className="bg-white/5 p-4 rounded-[28px] mb-3 border border-white/10 flex-row justify-between items-center">
               <View className="flex-row items-center">
                 <View style={{ backgroundColor: p.color }} className="w-10 h-10 rounded-full items-center justify-center mr-3">
                   <Text className="text-white font-bold">{p.name.charAt(0).toUpperCase()}</Text>
                 </View>
                 <View>
                   <Text className="text-white font-bold text-lg">{p.name}</Text>
+                  <Text className="text-slate-500 text-xs mt-1">Lien: {p.relation || (p.id === 'main' ? 'Moi' : 'Proche')}</Text>
                   {p.medicalRecord?.chronicConditions && (
-                    <Text className="text-slate-400 text-xs mt-1">⚠️ {p.medicalRecord.chronicConditions}</Text>
+                    <Text className="text-slate-400 text-xs mt-1">Antécédents: {p.medicalRecord.chronicConditions}</Text>
+                  )}
+                  {p.medicalRecord?.allergies && (
+                    <Text className="text-slate-500 text-xs mt-1">Allergies: {p.medicalRecord.allergies}</Text>
                   )}
                 </View>
               </View>
@@ -107,18 +153,20 @@ export default function FamilyScreen() {
           <Text className="text-slate-500 italic mb-4">Aucun profil détecté.</Text>
         )}
 
-        {/* Analyse Génétique */}
+        {/* Résumé famille */}
         <View className="mt-6 mb-12 border-t border-white/10 pt-6">
-          <Text className="text-xl font-bold text-white mb-2">🧬 Analyse Génétique IA</Text>
-          <Text className="text-slate-400 text-sm mb-4">L'IA Généticienne croise les antécédents de vos profils pour prédire les risques héréditaires.</Text>
+          <Text className="text-xl font-bold text-white mb-2">Résumé pour le médecin</Text>
+          <Text className="text-slate-400 text-sm leading-5 mb-4">
+            Génère un résumé simple des allergies et antécédents déclarés dans les profils famille.
+          </Text>
           
-          <GradientButton title={analysisLoading ? "Analyse en cours..." : "Lancer l'Analyse d'ADN Familial"} onPress={handleGeneticAnalysis} disabled={analysisLoading} />
+          <GradientButton title={summaryLoading ? "Résumé en cours..." : "Préparer le résumé famille"} onPress={handleFamilySummary} disabled={summaryLoading} />
           
-          {analysisLoading && <ActivityIndicator size="large" color="#FFFFFF" className="mt-4" />}
+          {summaryLoading && <ActivityIndicator size="large" color="#FFFFFF" className="mt-4" />}
 
-          {geneticResult && !analysisLoading && (
-            <View className="mt-6 p-4 bg-primary/20 rounded-xl border border-primary">
-              <Text className="text-white leading-6">{geneticResult}</Text>
+          {familySummary && !summaryLoading && (
+            <View className="mt-6 p-4 bg-white/5 rounded-[24px] border border-white/10">
+              <Text className="text-white leading-6">{familySummary}</Text>
             </View>
           )}
         </View>

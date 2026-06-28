@@ -7,7 +7,9 @@ import {
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signOut, 
+  sendPasswordResetEmail,
   GoogleAuthProvider, 
+  OAuthProvider,
   signInWithCredential,
   Auth
 } from 'firebase/auth';
@@ -48,7 +50,9 @@ export {
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
   signOut, 
+  sendPasswordResetEmail,
   GoogleAuthProvider, 
+  OAuthProvider,
   signInWithCredential, 
   ref, 
   set, 

@@ -65,9 +65,60 @@ export class MistralVisionService {
     const response = await MistralAIService.sendMessage([{ role: 'user', content: prompt }], "Vous êtes un expert en pharmacie.");
     
     try {
-      return JSON.parse(response);
+      const cleaned = response.replace(/```json|```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      return {
+        name: String(parsed.name || '').trim() || 'Inconnu',
+        dosage: String(parsed.dosage || '').trim(),
+      };
     } catch {
       return { name: "Inconnu", dosage: "" };
     }
+  }
+
+  static async analyzeDermatologyImage(base64: string, context = ''): Promise<string> {
+    const key = process.env.EXPO_PUBLIC_MISTRAL_API_KEY || process.env.MISTRAL_API_KEY;
+    const model = process.env.EXPO_PUBLIC_MISTRAL_VISION_MODEL || process.env.MISTRAL_VISION_MODEL || 'pixtral-large-latest';
+    if (!key) throw new Error('Mistral configuration missing.');
+
+    const response = await fetch('https://api.mistral.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: [
+                  'Tu es Dr Nora, IA de dermatologie eHosp. Analyse cette image de peau de façon prudente, médicale et non diagnostique.',
+                  'Ne dis jamais que tu confirmes un cancer, une infection ou une maladie. Décris seulement les éléments visibles et les limites.',
+                  'Utilise une grille ABCDE si l’image ressemble à un grain de beauté ou lésion pigmentée: asymétrie, bords, couleur, diamètre si échelle absente, évolution inconnue.',
+                  'Repère aussi les red flags: extension rapide, douleur importante, fièvre, pus, traînées rouges, nécrose, saignement, immunodépression, bébé, muqueuse/œil.',
+                  'Donne une sortie en sections courtes: Ce que je vois, Fiabilité de l’image, Questions à poser, Quand consulter vite, Prochaine action eHosp.',
+                  `Contexte patient déclaré: ${context || 'non renseigné'}.`,
+                ].join('\n'),
+              },
+              {
+                type: 'image_url',
+                image_url: { url: `data:image/jpeg;base64,${base64}` },
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Mistral dermatology vision API error: ${response.status}`);
+    }
+    const data = await response.json();
+    return (data.choices?.[0]?.message?.content || '').trim();
   }
 }

@@ -32,12 +32,21 @@ const authSlice = createSlice({
     setUser: (state, action: PayloadAction<AuthUser | null>) => {
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
+      state.loading = false;
+      if (!action.payload) {
+        state.hasAcceptedConsent = false;
+        state.hasCompletedQuestionnaire = false;
+        state.activeProfileId = null;
+        state.isBiometricVerified = false;
+      }
     },
     setBiometricVerified: (state, action: PayloadAction<boolean>) => {
       state.isBiometricVerified = action.payload;
     },
     setActiveProfileId: (state, action: PayloadAction<string | null>) => {
       state.activeProfileId = action.payload;
+      state.hasCompletedQuestionnaire = false;
+      state.loading = false;
     },
     setHasAcceptedConsent: (state, action: PayloadAction<boolean>) => {
       state.hasAcceptedConsent = action.payload;

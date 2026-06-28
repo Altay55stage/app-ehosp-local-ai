@@ -30,7 +30,7 @@ const QUESTIONS = [
 
 export default function HealthQuestionnaireScreen() {
   const dispatch = useDispatch();
-  const { user } = useSelector((state: RootState) => state.auth);
+  const { user, activeProfileId } = useSelector((state: RootState) => state.auth);
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -57,19 +57,28 @@ export default function HealthQuestionnaireScreen() {
   };
 
   const selectAnswer = (value: string) => {
-    setAnswers({ ...answers, [QUESTIONS[currentStep].id]: value });
+    const nextAnswers = { ...answers, [QUESTIONS[currentStep].id]: value };
+    setAnswers(nextAnswers);
+    if (currentStep === QUESTIONS.length - 1) {
+      setTimeout(() => submitQuestionnaire(nextAnswers), 300);
+      return;
+    }
     setTimeout(handleNext, 300);
   };
 
-  const submitQuestionnaire = async () => {
+  const submitQuestionnaire = async (finalAnswers = answers) => {
     if (!user) return;
     setSaving(true);
     try {
-      await set(ref(db, `users/${user.uid}/onboarding/questionnaire`), {
-        answers,
+      const payload = {
+        answers: finalAnswers,
         completedAt: Date.now(),
         version: 'v2_revolutionary',
-      });
+      };
+      if (activeProfileId) {
+        await set(ref(db, `users/${user.uid}/profiles/${activeProfileId}/onboarding/questionnaire`), payload);
+      }
+      await set(ref(db, `users/${user.uid}/onboarding/questionnaire`), payload);
       dispatch(setHasCompletedQuestionnaire(true));
     } catch {
       Alert.alert('Erreur', 'Impossible de sauvegarder.');
@@ -144,7 +153,7 @@ export default function HealthQuestionnaireScreen() {
             <View className="w-40">
               <GradientButton 
                 title={saving ? "Fin..." : "Terminer"} 
-                onPress={submitQuestionnaire} 
+                onPress={() => submitQuestionnaire()} 
                 disabled={!answers[QUESTIONS[currentStep].id] || saving}
               />
             </View>
@@ -154,4 +163,3 @@ export default function HealthQuestionnaireScreen() {
     </SafeAreaView>
   );
 }
-
